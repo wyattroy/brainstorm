@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brainstorm</title>
+<link rel="preload" href="fonts/ArchivoBlack-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/Inter-ExtraBold.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+/* fonts are self-hosted (SIL OFL, licences in fonts/) so a weak room Wi-Fi never changes the look */
+@font-face{font-family:'Archivo Black';src:url('fonts/ArchivoBlack-Regular.woff2') format('woff2');font-weight:400 900;font-style:normal;font-display:block}
+@font-face{font-family:'Inter';src:url('fonts/Inter-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:block}
+@font-face{font-family:'Inter';src:url('fonts/Inter-SemiBold.woff2') format('woff2');font-weight:600;font-style:normal;font-display:block}
+@font-face{font-family:'Inter';src:url('fonts/Inter-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:block}
+@font-face{font-family:'Inter';src:url('fonts/Inter-ExtraBold.woff2') format('woff2');font-weight:800;font-style:normal;font-display:block}
+@font-face{font-family:'Inter';src:url('fonts/Inter-Black.woff2') format('woff2');font-weight:900;font-style:normal;font-display:block}
+
+/* 1rem = 10px at 1440x900; scales with the smaller of width/height so nothing overflows */
+html{font-size:min(calc(100vw / 144), calc(100vh / 90))}
+:root{
+  --display:'Archivo Black','Arial Black','Helvetica Neue',Helvetica,Arial,system-ui,sans-serif;
+  --text:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+  --ink:#121212; --cream:#F4EFE6; --dim:#9A958C; --amber:#FFC24B; --red:#FF6B5A;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--ink);color:var(--cream)}
+body{font-family:var(--text);-webkit-font-smoothing:antialiased}
+.dig,.mm,.call .big,.axis,.took{font-variant-numeric:tabular-nums}
+body.idle{cursor:none}
+.disp{font-family:var(--display);font-weight:900;text-transform:uppercase;letter-spacing:-.02em}
+.caps{text-transform:uppercase;letter-spacing:.07em;font-weight:800}
+.nw{white-space:nowrap}
+
+/* the colour field = time left. Pinned to the right, it drains left to right (dark = time used, on the LEFT everywhere) */
+#sweep{position:fixed;inset:0;transform-origin:100% 50%;transform:scaleX(0);background:var(--c,#333);will-change:transform}
+#frame{position:fixed;inset:0;border:1rem solid var(--red);pointer-events:none;display:none;z-index:5}
+body.over #frame{display:block}
+/* edge marker: lives only in the bottom margin, so it never crosses words or digits */
+#edge{position:fixed;bottom:0;height:4.2rem;width:0;display:none;pointer-events:none}
+body.edge #edge{display:block}
+#edge .bar{position:absolute;left:-.3rem;width:.6rem;top:0;bottom:0;background:var(--cream);border-radius:.3rem .3rem 0 0}
+#app{position:fixed;inset:0}
+.screen{position:absolute;inset:0;padding:4rem 6rem 4.5rem;display:flex;flex-direction:column}
+
+/* to-scale step strip (opaque, so the sweep never runs through its text) */
+.strip{display:flex;gap:.6rem;height:5.6rem;flex:none}
+.seg{position:relative;overflow:hidden;border-radius:.7rem;background:var(--sc);display:flex;align-items:center;padding:0 1.1rem;
+  font-size:1.7rem;font-weight:800;line-height:1;color:var(--cream);flex-basis:0;flex-shrink:1;min-width:max-content;white-space:nowrap}
+.seg span{position:relative;display:block}
+.seg.done{background:#2A2A2A;color:#77736C}
+.seg.cur{box-shadow:inset 0 0 0 .35rem var(--cream)}
+.seg .fill{position:absolute;left:0;top:0;bottom:0;background:rgba(18,18,18,.62)}
+.seg.fut{background:color-mix(in srgb, var(--sc) 62%, #121212);color:#CFCAC1}
+
+.meta{display:flex;align-items:center;justify-content:space-between;margin-top:3rem;flex:none;font-size:2.8rem;gap:2rem}
+.meta .l{display:flex;align-items:center;gap:2rem;white-space:nowrap;min-width:0;overflow:hidden}
+.mode{border:.35rem solid var(--cream);border-radius:99rem;padding:.5rem 1.8rem .4rem;font-size:2.4rem;background:var(--ink)}
+.rule{font-size:2.4rem;color:var(--cream);background:var(--ink);border-radius:99rem;padding:.85rem 1.8rem .75rem}
+/* small ink pills: the sweep edge passes behind them, never through their letters */
+.meta .r{flex:none;font-size:2.2rem;white-space:nowrap;background:var(--ink);border-radius:99rem;padding:.9rem 1.8rem .8rem;margin-right:-1.8rem}
+.meta .r b{font-weight:900}
+
+.head{flex:1 1 auto;min-height:0;margin-top:1.6rem;overflow:hidden}
+.ttl{font-size:16rem;line-height:1;padding-bottom:.6rem;overflow-wrap:normal}
+.subt{font-size:5rem;line-height:1;margin-top:.6rem}
+.bottom{display:flex;justify-content:space-between;align-items:flex-end;gap:4rem;flex:none}
+.ins{width:68rem;max-width:52%;font-size:3rem;line-height:1.28;font-weight:600;list-style:none}
+.ins li{padding:.9rem 0;border-top:.3rem solid currentColor}
+.ins .lead{font-weight:800}
+.ins .ex{padding-left:2.4rem;position:relative}
+.ins .ex:before{content:'';position:absolute;left:0;top:2.5rem;width:1.2rem;height:.4rem;background:currentColor}
+.blank{border-bottom:.35rem solid currentColor;padding:0 .3rem;font-weight:800}
+
+/* the timer sits on its own plate, so the sweep edge never splits the digits */
+.timer{text-align:right;flex:none;background:var(--ink);border-radius:1.8rem;padding:2.2rem 2.8rem 2.2rem;box-shadow:inset 0 0 0 .35rem var(--plate,#3A3936)}
+.timer .lab{font-size:3rem;margin-bottom:1.6rem;white-space:nowrap}
+.dig{font-size:21rem;line-height:.8;letter-spacing:-.04em;white-space:nowrap}
+.nextup{font-size:2.1rem;color:var(--dim);margin-top:2rem;white-space:nowrap}
+.nextup b{color:var(--cream);font-weight:900}
+body.warn .dig, body.warn .timer .lab{color:var(--amber)}
+/* paused: the label becomes a big PAUSED plate and the digits dim, so the room sees the clock is stopped */
+.timer .lab.pz{font-family:var(--display);font-size:7.4rem;line-height:.9;letter-spacing:.01em;margin-bottom:1.4rem}
+.pausechip{display:inline-block;background:var(--cream);color:var(--ink);border-radius:1rem;padding:.9rem 2rem .7rem;animation:blink 2s ease-in-out infinite}
+@keyframes blink{50%{opacity:.55}}
+body.paused .dig{opacity:.32}
+
+/* time's up: step name stays, the timer slot shouts */
+.over .timer{background:var(--red);color:var(--ink);box-shadow:none}
+.over .timer .lab{font-family:var(--display);font-size:7.4rem;line-height:.9;letter-spacing:-.01em;color:var(--ink);margin-bottom:1.4rem}
+.over .dig{font-size:15rem;color:var(--ink)}
+.over .nextup{font-size:2.6rem;color:var(--ink)}
+.over .nextup b{color:var(--ink)}
+.over .pausechip{background:var(--ink);color:var(--red)}
+body.paused .over .dig{opacity:.4}
+
+/* focus votes */
+.votes{list-style:none;width:74rem;max-width:56%}
+.votes .lead{font-size:2.8rem;font-weight:800;line-height:1.2;padding-bottom:1rem}
+.votes li.cat{display:flex;align-items:center;justify-content:space-between;gap:2rem;border-top:.3rem solid currentColor;padding:1rem 0;font-size:2.9rem;font-weight:700;line-height:1.15}
+.stickies{display:flex;gap:.9rem;flex:none}
+.stickies i{width:4.2rem;height:4.2rem;background:#F6DE6B;border-radius:.3rem;box-shadow:.2rem .3rem 0 rgba(0,0,0,.35);transform:rotate(-3deg)}
+.stickies i:nth-child(2){transform:rotate(2deg)}
+.stickies i:nth-child(3){transform:rotate(-1deg)}
+
+/* start + end */
+.hero{font-size:13rem;line-height:.95}
+.kicker{font-size:2.6rem;color:var(--dim);margin-top:1.6rem;display:flex;align-items:center;gap:1.4rem;flex-wrap:wrap}
+.lg{display:inline-flex;align-items:center;gap:1rem;color:var(--cream)}
+.lg i{display:inline-block;width:7rem;height:2.4rem;border-radius:.5rem;background:linear-gradient(90deg,#2A2A2A 0 45%,var(--cream) 45% 47%,#5248A0 47%)}
+.rules{list-style:none;display:grid;grid-template-columns:1fr 1fr;column-gap:5.6rem;margin-top:2.8rem;font-size:2.6rem;line-height:1.22;font-weight:600}
+.rules li{border-top:.3rem solid #3A3936;padding:1rem 0}
+.rules b{font-weight:900}
+.rules span{color:var(--dim)}
+.map{display:flex;gap:.8rem;flex:1 1 auto;min-height:12rem;max-height:26rem;margin-top:2.8rem}
+.map .blk{min-width:0;border-radius:1rem;background:var(--sc);padding:1.4rem;display:flex;flex-direction:column;justify-content:space-between;font-weight:800;font-size:2.1rem;line-height:1.12;overflow:hidden}
+.map .blk .mm{font-family:var(--display);font-size:4.6rem;line-height:1;letter-spacing:-.02em;white-space:nowrap}
+.mm em{font:800 1.9rem/1 var(--text);font-style:normal;letter-spacing:0;margin-left:.4rem}
+.map .blk small{display:block;font-size:1.6rem;font-weight:700;opacity:.8;margin-top:.5rem;text-transform:uppercase;letter-spacing:.05em}
+.go{display:flex;align-items:center;justify-content:space-between;gap:3rem;margin-top:2.6rem;flex:none}
+.go .l{display:flex;align-items:center;gap:2rem}
+.go .first{font-size:2.4rem;color:var(--dim);text-align:right}
+.go .first b{color:var(--cream)}
+.go .press{font-size:2.4rem;color:var(--dim);white-space:nowrap}
+.go .press kbd,.endhint kbd{font:800 2rem/1 var(--text);border:.25rem solid var(--dim);border-radius:.6rem;padding:.3rem .9rem;color:var(--cream)}
+.bigbtn{font:900 3rem/1 var(--text);letter-spacing:.06em;text-transform:uppercase;border:.4rem solid var(--cream);border-radius:1.2rem;padding:1.4rem 2.6rem;
+  background:var(--cream);color:var(--ink);cursor:pointer;white-space:nowrap}
+.bigbtn.ghost{background:transparent;color:var(--cream)}
+.bigbtn:focus-visible,#ctl button:focus-visible{outline:.5rem solid var(--amber);outline-offset:.4rem}
+.resume{font-size:2.6rem;color:var(--cream);line-height:1.25;margin-top:2.4rem;padding:1.2rem 1.8rem;border-left:.6rem solid var(--amber);background:#1E1E1E;border-radius:0 .8rem .8rem 0;flex:none}
+.resume b{font-weight:900}
+.resume span{color:var(--dim)}
+
+/* end screen recap */
+.recap{display:flex;gap:.8rem;flex:1 1 auto;min-height:12rem;max-height:44rem;margin-top:3.6rem}
+.recap .blk{flex:1;min-width:0;border-radius:1rem;background:var(--sc);padding:1.6rem;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+.recap .nm{font-size:2.2rem;font-weight:800;line-height:1.12}
+.recap .took{font-family:var(--display);font-size:5.4rem;line-height:1;white-space:nowrap}
+.recap .pl{font-size:1.8rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;opacity:.85;margin-top:.6rem;white-space:nowrap}
+.endhint{font-size:2.4rem;color:var(--dim);margin-top:2.6rem;flex:none}
+
+/* overview */
+.ovtop{height:6.6rem;flex:none}
+.ovhead{display:flex;justify-content:space-between;align-items:baseline;flex:none;gap:3rem}
+.ovhead h2{font-size:5rem;line-height:1}
+.ovhead .r{font-size:2.4rem;white-space:nowrap}
+.ovhead .r b{font-weight:900}
+.ovwrap{position:relative;flex:1 1 auto;min-height:0;margin-top:2rem;display:flex;flex-direction:column}
+.callzone{position:relative;height:17rem;flex:none}
+.call{position:absolute;bottom:3.2rem;white-space:nowrap}
+.call .big{font-family:var(--display);font-size:9rem;line-height:.85;letter-spacing:-.03em;text-transform:uppercase}
+.call .sm{font-size:2.4rem;margin-bottom:1rem}
+.ovmap{position:relative;display:flex;gap:.8rem;flex:1 1 auto;min-height:0}
+.ovmap .blk{position:relative;min-width:0;flex-basis:0;border-radius:1rem;background:var(--sc);padding:1.4rem;display:flex;flex-direction:column;justify-content:space-between;font-weight:800;font-size:2.1rem;line-height:1.12;overflow:hidden}
+.ovmap .blk>*{position:relative}
+.ovmap .blk .mm{font-family:var(--display);font-size:4.2rem;line-height:1;white-space:nowrap}
+.ovmap .blk.done{background:#2A2A2A;color:#9A958C;min-width:7rem}
+.ovmap .blk .nm{overflow-wrap:normal}
+.ovmap .blk .used{position:absolute;left:0;top:0;bottom:0;background:rgba(18,18,18,.5);border-right:.3rem dashed rgba(244,239,230,.55)}
+.ovmap .blk.done .mm{font:800 2.2rem/1.15 var(--text);white-space:normal;overflow-wrap:normal}
+.ovmap .blk.cur{box-shadow:inset 0 0 0 .4rem var(--cream)}
+.ovmap .blk .el{position:absolute;left:0;top:0;bottom:0;background:rgba(18,18,18,.66)}
+/* NOW marker: a pointer above the bar and a tick below it – never through the labels */
+.nowtop{position:absolute;bottom:0;height:2.6rem;width:.6rem;margin-left:-.3rem;background:var(--cream);border-radius:.3rem .3rem 0 0}
+.nowtop:after{content:'';position:absolute;left:50%;bottom:-1.2rem;margin-left:-1.2rem;border:1.2rem solid transparent;border-top-color:var(--cream);border-bottom:0}
+.axis{position:relative;height:4.4rem;flex:none;font-size:2rem;font-weight:700;color:var(--dim)}
+.axis span{position:absolute;top:1.6rem;transform:translateX(-50%);white-space:nowrap}
+.axis span:before{content:'';position:absolute;left:50%;top:-1.4rem;width:.2rem;height:1rem;background:#55524C}
+.axis .nowbot{position:absolute;top:0;width:.6rem;height:1.4rem;margin-left:-.3rem;background:var(--cream);border-radius:0 0 .3rem .3rem}
+.axis .first{transform:none}
+.axis .first:before{left:0}
+.axis .end{transform:translateX(-100%)}
+.axis .end:before{left:auto;right:0}
+
+/* confirmation toast ("press N again to start over") */
+#toast{position:fixed;left:50%;bottom:7rem;transform:translateX(-50%);z-index:12;background:var(--ink);color:var(--cream);border:.4rem solid var(--amber);
+  border-radius:1.4rem;padding:1.6rem 2.6rem;font:800 2.8rem/1.2 var(--text);letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;display:none;box-shadow:0 1rem 4rem rgba(0,0,0,.6)}
+#toast.on{display:block}
+#toast kbd{font:800 2.4rem/1 var(--text);border:.25rem solid var(--dim);border-radius:.6rem;padding:.2rem .8rem}
+#ctl button.arm,#ctl button.arm:hover{background:var(--amber);border-color:var(--amber);color:var(--ink)}
+/* sound note: tiny, in the top margin, only until sound is on */
+#snd{position:fixed;top:1.1rem;left:6rem;font:700 1.5rem/1 var(--text);letter-spacing:.06em;text-transform:uppercase;color:var(--dim);display:none;z-index:4}
+body.mute #snd{display:block}
+
+/* operator controls: a toolbar over the top band (step strip only); hidden from the room until the mouse moves */
+#ctl{position:fixed;top:0;left:0;right:0;height:11rem;z-index:10;background:var(--ink);border-bottom:.25rem solid #3A3936;
+  display:flex;align-items:center;justify-content:space-between;gap:2.4rem;padding:0 6rem;
+  opacity:0;visibility:hidden;transition:opacity .5s,visibility 0s linear .5s}
+body.ui #ctl{opacity:1;visibility:visible;transition:opacity .15s,visibility 0s}
+body.phase-start #ctl{display:none}
+#ctl .row{display:flex;gap:.9rem;flex:none}
+#ctl button{font:800 2rem/1 var(--text);letter-spacing:.04em;text-transform:uppercase;color:var(--cream);background:transparent;
+  border:.3rem solid var(--cream);border-radius:1rem;padding:1.1rem 1.6rem;cursor:pointer;white-space:nowrap}
+#ctl button:hover{background:#2A2A2A}
+#ctl button.pri{background:var(--cream);color:var(--ink)}
+#ctl .hint{font-size:1.5rem;line-height:2.25rem;color:var(--dim);text-align:right;white-space:nowrap}
+#ctl .hint kbd{font:700 1.4rem/1 var(--text);border:.15rem solid #55524C;border-radius:.4rem;padding:.2rem .6rem;color:var(--cream)}
+#ctl .hint .snd{color:var(--amber)}
+</style>
+</head>
+<body class="idle">
+<div id="sweep"></div>
+<div id="frame"></div>
+<div id="app"></div>
+<div id="edge"><i class="bar"></i></div>
+<div id="toast"></div>
+<div id="snd">Sound is off – press any key to turn it on</div>
+<div id="ctl"><div class="row" id="btns"></div><div class="hint" id="hint"></div></div>
+<script>
+(function(){
+'use strict';
+
+/* ==== content (Wyatt's template words) */
+var RULES = [
+  ['Must play music',''],
+  ['Must have food',''],
+  ['Don’t flesh out concepts','keep high level'],
+  ['Yes, and','no criticisms, even constructive ones'],
+  ['No judgment','write every idea down'],
+  ['Decide who is going to facilitate','keep time, note-take, give prompts']
+];
+var STEPS = [
+  {name:'Craft a brief', short:'Brief', mins:5, mode:'Together', color:'#2E6B6F',
+   lines:['Purpose statement','Target mindset after viewing the art','One lasting impulse/action/desire']},
+  {name:'Define viewer’s POV', short:'POV', mins:5, mode:'Together', color:'#3F7244', pov:true,
+   lines:[]},
+  {name:'How might we’s', short:'How might we', mins:5, mode:'On your own', color:'#2F5C9E', hmw:true,
+   lines:['How might we make a video with no words?','How might we make a myth without video?','How might we make a mother cry?']},
+  {name:'Flare', sub:'suspend judgment', short:'Flare', mins:25, mode:'Together', color:'#5248A0', rule:'Yes, and · no judgment',
+   lines:['Throw out a how-might-we','Suggest ideas, write each one down','When ideas slow down, alternate person throws out a how-might-we']},
+  {name:'Focus', sub:'select favorites', short:'Focus', mins:15, mode:'On your own', color:'#86407A', focus:true,
+   lines:['Ideas that you love','Ideas that are low-hanging fruit / easily achievable','Ideas that answer the brief (“Add\u00a01”) best']},
+  {name:'Wrap up', short:'Wrap up', mins:5, mode:'Together', color:'#5A6178',
+   lines:['Figure out who does what next']}
+];
+var N = STEPS.length;
+
+/* ==== clock + test hook */
+var q = new URLSearchParams(location.search);
+var SPEED = parseFloat(q.get('speed'));
+if (!(SPEED > 0)) SPEED = 1;                       // ?speed=N multiplies time for testing; invisible in normal use
+var KEY = SPEED === 1 ? 'brainstorm-facilitator-v2' : 'brainstorm-facilitator-test-v2';
+var STALE = 30 * 60 * 1000;                        // real time: page closed (or laptop asleep) for 30 min+ = an old session
+function now(){ return Date.now(); }
+
+function fresh(){
+  return {phase:'start', i:0, durs:STEPS.map(function(s){return s.mins*60000;}), plan:STEPS.map(function(s){return s.mins*60000;}),
+          added:STEPS.map(function(){return 0;}), el:STEPS.map(function(){return 0;}), running:false, runStart:0,
+          warned:STEPS.map(function(){return false;}), ended:STEPS.map(function(){return false;}),
+          prev:null, staleAt:0, seen:now()};
+}
+var S = fresh();
+var overview = false;
+try {
+  var saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+  if (saved && saved.durs && saved.plan && saved.added && saved.durs.length === N) S = saved;
+} catch(e) {}
+function save(){ S.seen = now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} }
+
+function live(i){ return S.el[i] + (S.running && i === S.i && S.phase === 'step' ? (now() - S.runStart) * SPEED : 0); }
+function leftMs(){ return S.durs[S.i] - live(S.i); }
+function session(){ var t = 0; for (var k = 0; k < N; k++) t += live(k); return t; }
+function sum(a){ return a.reduce(function(x,y){return x+y;},0); }
+function plannedMin(){ return Math.round(sum(S.plan)/60000); }
+function addedMin(){ return sum(S.added); }
+function bank(){ if (S.running && S.phase === 'step'){ var t = now(); S.el[S.i] += (t - S.runStart) * SPEED; S.runStart = t; } }
+// one rounding rule: countdowns round UP to the whole second, elapsed time rounds DOWN
+function mmss(s){ return Math.floor(s/60) + ':' + ('0' + (s%60)).slice(-2); }
+function fmtUp(ms){ return mmss(Math.max(0, Math.ceil(ms/1000))); }
+function fmtDn(ms){ return mmss(Math.max(0, Math.floor(ms/1000))); }
+function esc(t){ return String(t).replace(/[&<>"]/g, function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+function plannedText(){ var a = addedMin(); return plannedMin() + ' min planned' + (a ? ' (+' + a + ' min added)' : ''); }
+// header wording from longest to shortest; the first one that fits is used
+function metaVariants(m){
+  var a = addedMin(), p = plannedMin(), b = '<b>' + m + '</b> min in';
+  if (!a) return [b + ' · ' + p + ' min planned', b + ' · ' + p + ' planned', b];
+  return [b + ' · ' + p + ' min planned (+' + a + ' min added)', b + ' · ' + p + ' min planned +' + a, b + ' · ' + p + ' planned +' + a, b + ' · +' + a + ' added', b];
+}
+var metaM = -1;
+function fitMeta(m){
+  var r = $('metar'), l = r && r.previousSibling; if (!r) return;
+  if (m === metaM && r.innerHTML) return; metaM = m;
+  var v = metaVariants(m);
+  for (var k = 0; k < v.length; k++){ r.innerHTML = v[k]; if (l.scrollWidth <= l.clientWidth + 1) break; }
+}
+function stepAllow(i){ return STEPS[i].mins + '-min step' + (S.added[i] ? ' +' + S.added[i] + ' min' : ''); }
+function ago(ms){
+  var h = Math.floor(ms / 3600000);
+  if (h < 1) return Math.max(1, Math.floor(ms / 60000)) + ' min ago';
+  if (h < 24) return h + ' hour' + (h === 1 ? '' : 's') + ' ago';
+  var d = Math.floor(h / 24); return d === 1 ? 'yesterday' : d + ' days ago';
+}
+
+/* ==== yesterday's session: open on the start screen, offer Resume / Start fresh */
+function goStale(){
+  if (S.phase === 'end'){ S = fresh(); overview = false; save(); return; }
+  if (S.running && S.phase === 'step'){                          // count time only up to the last moment the page was alive
+    var ran = Math.max(0, (S.seen || S.runStart) - S.runStart) * SPEED;
+    S.el[S.i] = Math.min(S.el[S.i] + ran, Math.max(S.durs[S.i], S.el[S.i]));   // unattended overtime isn't counted
+  }
+  S.running = false; S.prev = 'step'; S.staleAt = S.seen || now(); S.phase = 'start'; overview = false;
+  save();
+}
+function staleCheck(noRender){
+  if (S.phase === 'start') return false;
+  var t = now();
+  var asleep = t - (S.seen || t) > STALE;                         // page closed, or laptop asleep, for 30 min+ (an open page saves every 5 s)
+  var forgotten = S.phase === 'step' && S.running && -leftMs() / SPEED > STALE;   // left running 30 min+ past time's up
+  if (asleep || forgotten){ goStale(); if (!noRender) render(true); return true; }
+  return false;
+}
+staleCheck(true);
+
+/* ==== sound (Web Audio, no files) */
+var actx = null, planned_ = [];
+function audio(){
+  if (!actx){
+    try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) { actx = null; }
+    if (actx) setTimeout(reschedule, 0);   // e.g. after a reload, the first key press arms the chimes
+  }
+  if (actx && actx.state === 'suspended') actx.resume().then(function(){ reschedule(); muteNote(); }).catch(function(){});
+  muteNote();
+  return actx;
+}
+function soundOn(){ return !!actx && actx.state === 'running'; }
+function muteNote(){
+  var m = S.phase === 'step' && !soundOn();
+  document.body.classList.toggle('mute', m);
+  var h = document.querySelector('#hint .snd'); if (h) h.style.display = m ? '' : 'none';
+}
+// all chimes go through one compressor + gain, so they are loud enough over room music but never clip
+function bus(ctx){
+  if (ctx.__bus) return ctx.__bus;
+  var c = ctx.createDynamicsCompressor();
+  c.threshold.value = -14; c.knee.value = 6; c.ratio.value = 4; c.attack.value = 0.002; c.release.value = 0.3;
+  var g = ctx.createGain(); g.gain.value = 1.25;
+  c.connect(g); g.connect(ctx.destination);
+  return (ctx.__bus = c);
+}
+function tone(t0, freq, dur, gain, type, ctx){
+  ctx = ctx || actx;
+  var o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(gain, t0 + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(bus(ctx));
+  o.start(t0); o.stop(t0 + dur + 0.05);
+  return o;
+}
+// pitched above most music (G5–G6), bell-like (triangle + soft octave), no square/saw edges
+function chimeNodes(ctx, t0, kind){
+  function bell(t, f, d, g){ return [tone(t, f, d, g, 'triangle', ctx), tone(t, f * 2, d * 0.6, g * 0.22, 'sine', ctx)]; }
+  if (kind === 'soft') return [].concat(bell(t0, 880, 1.6, 0.55), bell(t0 + 0.3, 1318.5, 2.0, 0.55));       // "ding-ding": one minute left
+  return [].concat(bell(t0, 783.99, 1.4, 0.6), bell(t0 + 0.2, 987.77, 1.4, 0.6), bell(t0 + 0.4, 1174.66, 1.6, 0.6),
+                   bell(t0 + 0.6, 1567.98, 2.2, 0.5),
+                   bell(t0 + 1.5, 783.99, 2.4, 0.45), bell(t0 + 1.5, 1174.66, 2.4, 0.4), bell(t0 + 1.5, 1567.98, 2.6, 0.4));   // arpeggio, then a re-strike
+}
+function chime(kind, delaySec){
+  if (!actx) return [];
+  return chimeNodes(actx, actx.currentTime + Math.max(0.01, delaySec || 0), kind);
+}
+if (SPEED !== 1) window.__chimeTest = function(kind){          // test hook only (never in normal use): render a chime offline
+  var oc = new OfflineAudioContext(1, 44100 * 4.5, 44100); chimeNodes(oc, 0.05, kind);
+  return oc.startRendering().then(function(b){ var d = b.getChannelData(0), pk = 0, ss = 0;
+    for (var i = 0; i < d.length; i++){ var v = Math.abs(d[i]); if (v > pk) pk = v; ss += d[i]*d[i]; }
+    return {peak: pk, rms: Math.sqrt(ss / d.length)}; });
+};
+// Chimes are scheduled on the audio clock so they land on time even if the tab is in the background.
+function reschedule(){
+  planned_.forEach(function(p){ if (p.at > (actx ? actx.currentTime : 0)) p.nodes.forEach(function(o){ try { o.stop(); } catch(e) {} }); });
+  planned_ = [];
+  if (!actx || S.phase !== 'step' || !S.running) return;
+  var left = leftMs(), i = S.i;
+  if (!S.warned[i] && left > 60000 && S.durs[i] > 60000){
+    var d1 = (left - 60000) / SPEED / 1000;
+    planned_.push({kind:'soft', i:i, at:actx.currentTime + d1, nodes:chime('soft', d1)});
+  }
+  if (!S.ended[i] && left > 0){
+    var d2 = left / SPEED / 1000;
+    planned_.push({kind:'end', i:i, at:actx.currentTime + d2, nodes:chime('end', d2)});
+  }
+}
+function wasPlanned(kind, i){ return planned_.some(function(p){ return p.kind === kind && p.i === i; }); }
+
+/* ==== wake lock */
+var lock = null;
+function wake(){
+  if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+  if (lock) return;
+  navigator.wakeLock.request('screen').then(function(l){ lock = l; l.addEventListener('release', function(){ lock = null; }); }).catch(function(){});
+}
+document.addEventListener('visibilitychange', function(){
+  if (document.visibilityState === 'visible'){ if (!staleCheck() && S.phase === 'step') wake(); tick(); }
+});
+
+/* ==== actions */
+function changed(){ save(); reschedule(); render(true); }
+/* anything that throws a session away needs a second press within 4 s; the toast tells the room what to press */
+var armed = null, armT = null, touched = false;
+function toast(html){ var t = $('toast'); if (!html){ t.className = ''; return; } t.innerHTML = html; t.className = 'on'; }
+function disarm(){ if (!armed) return; armed = null; clearTimeout(armT); toast(''); buttons(); }
+function twice(id, msg, fn){
+  touched = true;
+  if (armed === id){ armed = null; clearTimeout(armT); toast(''); fn(); return; }
+  armed = id; toast(msg); buttons();
+  clearTimeout(armT); armT = setTimeout(disarm, 4000);
+}
+function askNew(){
+  if (S.phase === 'start' && !canResume()) return;
+  twice('new', canResume() && S.phase === 'start' ? 'Press <kbd>N</kbd> again to throw away the unfinished session'
+                                                  : 'Press <kbd>N</kbd> again to start over', newSession);
+}
+function canResume(){ return S.phase === 'start' && S.prev === 'step' && S.el.some(function(x){ return x > 0; }); }
+function startFresh(){ audio(); wake(); S = fresh(); S.phase = 'step'; S.running = true; S.runStart = now(); overview = false; changed(); }
+function resume(){
+  if (!canResume()) return;
+  audio(); wake(); S.phase = 'step'; S.prev = null; S.staleAt = 0; S.running = true; S.runStart = now(); changed();
+}
+function newSession(){ S = fresh(); overview = false; changed(); }   // back to a clean start screen
+function toggle(){
+  if (S.phase === 'start') return canResume() ? resume() : startFresh();
+  if (S.phase !== 'step') return;
+  audio();
+  if (S.running){ bank(); S.running = false; } else { S.running = true; S.runStart = now(); wake(); }
+  changed();
+}
+function next(){
+  if (S.phase === 'start') return canResume() ? resume() : startFresh();   // on "Unfinished session", → means Resume
+  if (S.phase === 'end') return twice('endnext', 'Press <kbd>→</kbd> again for a new session', newSession);
+  bank();
+  if (S.i < N - 1){ S.i++; S.running = true; S.runStart = now(); }
+  else { S.phase = 'end'; S.running = false; overview = false; }
+  changed();
+}
+function back(){
+  if (S.phase === 'end'){ S.phase = 'step'; S.i = N - 1; S.running = false; changed(); return; }
+  if (S.phase !== 'step') return;
+  bank();
+  if (S.i > 0){ S.i--; S.runStart = now(); }
+  else { S.phase = 'start'; S.prev = 'step'; S.staleAt = 0; S.running = false; overview = false; }
+  changed();
+}
+function addMin(){
+  if (S.phase !== 'step') return;
+  bank();
+  S.durs[S.i] = Math.max(S.durs[S.i], S.el[S.i]) + 60000;   // a fresh minute from now, even after overtime
+  S.added[S.i] += 1;                                          // the plan itself stays as planned; added minutes are shown separately
+  S.ended[S.i] = false; S.warned[S.i] = true;                 // paused stays paused
+  changed();
+}
+function toggleOverview(){ if (S.phase !== 'step') return; overview = !overview; render(true); }
+function fullscreen(){
+  try { if (!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); } catch(e) {}
+}
+
+/* ==== rendering */
+var app = document.getElementById('app'), sweep = document.getElementById('sweep'), edge = document.getElementById('edge');
+var viewKey = '';
+function $(id){ return document.getElementById(id); }
+
+function stripHTML(){
+  return '<div class="strip">' + STEPS.map(function(s, k){
+    var cls = S.phase === 'end' || k < S.i ? 'done' : (k === S.i && S.phase === 'step' ? 'cur' : 'fut');
+    return '<div class="seg ' + cls + '" style="flex-grow:' + S.plan[k] + ';--sc:' + s.color + '">' +
+      (cls === 'cur' ? '<i class="fill" id="sfill"></i>' : '') +
+      '<span>' + (k+1) + ' · ' + esc(s.short) + '</span></div>';
+  }).join('') + '</div>';
+}
+function metaHTML(s){
+  return '<div class="meta caps"><div class="l"><span>Step ' + (S.i+1) + ' of ' + N + '</span><span class="mode">' + esc(s.mode) + '</span>' +
+    (s.rule ? '<span class="rule">' + esc(s.rule) + '</span>' : '') + '</div>' +
+    '<div class="r" id="metar"></div></div>';
+}
+function insHTML(s){
+  if (s.pov) return '<ul class="ins"><li><span class="blank">User</span> needs a way to <span class="blank">do this thing</span></li>' +
+    '<li>in a world where <span class="blank">this is the problem</span></li><li>and <span class="blank">this insight</span> might help.</li></ul>';
+  if (s.hmw) return '<ul class="ins"><li class="lead">Take 5 minutes to write your own list of constraints. Eg.</li>' +
+    s.lines.map(function(l){ return '<li class="ex">' + esc(l) + '</li>'; }).join('') + '</ul>';
+  if (s.focus) return '<ul class="votes"><li class="lead">Each participant adds 3 sticky-note votes per category</li>' +
+    s.lines.map(function(l){ return '<li class="cat"><span>' + esc(l) + '</span><span class="stickies"><i></i><i></i><i></i></span></li>'; }).join('') + '</ul>';
+  return '<ul class="ins">' + s.lines.map(function(l){ return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
+}
+function nextHTML(){
+  var nx = STEPS[S.i + 1];
+  if (!nx) return '<span class="nw">Next: <b>done</b></span>';
+  return '<span class="nw">Next: <b>' + (S.i + 2) + ' · ' + esc(nx.name) + '</b></span> · <span class="nw">' + Math.round(S.plan[S.i+1]/60000) + ' min</span>' +
+    ' · <span class="nw">' + esc(nx.mode) + '</span>';
+}
+
+function renderStart(){
+  var blocks = STEPS.map(function(s, k){
+    return '<div class="blk" style="flex:' + S.plan[k] + ';--sc:' + s.color + '"><div>' + (k+1) + '<br>' + esc(s.short) +
+      '<small>' + esc(s.mode) + '</small></div><div class="mm">' + Math.round(S.plan[k]/60000) + '<em>min</em></div></div>';
+  }).join('');
+  var res = canResume(), banner = '', right = '';
+  if (res){
+    var when = S.staleAt ? 'from ' + ago(now() - S.staleAt) : 'paused';
+    banner = '<div class="resume">Unfinished session <span>' + when + '</span> – stopped at <b>' + (S.i+1) + ' · ' + esc(STEPS[S.i].name) +
+      '</b>, ' + Math.floor(session()/60000) + ' min in</div>';
+  } else {
+    right = '<div class="first">First up: <b class="nw">1 · ' + esc(STEPS[0].name) + '</b> · <span class="nw">' + STEPS[0].mins + ' min · ' + esc(STEPS[0].mode) + '</span></div>';
+  }
+  app.innerHTML = '<div class="screen">' +
+    '<div class="hero disp">Brainstorm</div>' +
+    '<div class="kicker caps"><span>' + plannedMin() + ' minutes · ' + N + ' steps</span><span>·</span>' +
+      '<span class="lg"><i></i>On each step, colour = time left</span></div>' +
+    '<ul class="rules">' + RULES.map(function(r){ return '<li><b>' + esc(r[0]) + '</b>' + (r[1] ? ' <span>– ' + esc(r[1]) + '</span>' : '') + '</li>'; }).join('') + '</ul>' +
+    '<div class="map">' + blocks + '</div>' + banner +
+    '<div class="go"><div class="l">' +
+      (res ? '<button class="bigbtn" data-a="resume">Resume ▶</button><button class="bigbtn ghost" data-a="fresh">Start fresh</button>'
+           : '<button class="bigbtn" data-a="fresh">Start ▶</button>') +
+      '<span class="press">' + (res ? 'Press <kbd>Space</kbd> to resume · <kbd>N</kbd> twice to start fresh' : 'Press <kbd>Space</kbd> to start') + '</span></div>' +
+      right + '</div>' +
+    '</div>';
+}
+
+function renderStep(over){
+  metaM = -1;
+  var s = STEPS[S.i];
+  app.innerHTML = '<div class="screen' + (over ? ' over' : '') + '">' + stripHTML() + metaHTML(s) +
+    '<div class="head" id="head"><div class="ttl disp" id="ttl">' + esc(s.name) + '</div>' +
+    (s.sub ? '<div class="subt disp">' + esc(s.sub) + '</div>' : '') + '</div>' +
+    '<div class="bottom">' + insHTML(s) +
+    '<div class="timer" style="--plate:' + s.color + '"><div class="lab caps" id="lab"></div><div class="dig disp" id="dig"></div>' +
+    '<div class="nextup caps">' + nextHTML() + '</div></div></div></div>';
+  fitTitle();
+}
+
+function ovWidths(){
+  return STEPS.map(function(s, k){
+    if (k < S.i) return Math.max(S.el[k], 1);                    // finished: actual length
+    if (k === S.i) return Math.max(S.durs[k], live(k));          // current: its allowance, or longer if over
+    return Math.max(S.durs[k], S.el[k]);                         // to come: as planned (time already used there is drawn inside it)
+  });
+}
+function renderOverview(){
+  var blocks = STEPS.map(function(s, k){
+    var cls = k < S.i ? 'done' : (k === S.i ? 'cur' : '');
+    var used = k > S.i && S.el[k] > 0 ? '<i class="used" style="width:' + (S.el[k] / Math.max(S.durs[k], S.el[k]) * 100) + '%"></i>' : '';
+    return '<div class="blk ' + cls + '" id="ob' + k + '" style="--sc:' + s.color + '">' +
+      (k === S.i ? '<i class="el" id="oel"></i>' : '') + used +
+      '<div>' + (k+1) + '<div class="nm" id="on' + k + '">' + esc(s.short) + '</div></div><div class="mm" id="om' + k + '"></div></div>';
+  }).join('');
+  var ticks = ''; for (var t = 0; t < 16; t++) ticks += '<span id="tk' + t + '"></span>';
+  app.innerHTML = '<div class="screen"><div class="ovtop"></div>' +
+    '<div class="ovhead"><h2 class="disp">Overview</h2><div class="r caps"><b id="sess"></b> min in · ' + plannedText() + ' · <b id="togo"></b></div></div>' +
+    '<div class="ovwrap"><div class="callzone" id="cz"><div class="call" id="call"><div class="sm caps" id="callsm"></div><div class="big" id="callbig"></div></div>' +
+    '<div class="nowtop" id="now"></div></div>' +
+    '<div class="ovmap" id="ovmap">' + blocks + '</div>' +
+    '<div class="axis" id="axis">' + ticks + '<span class="end" id="tkend"></span><i class="nowbot" id="nowb"></i></div></div></div>';
+}
+
+function renderEnd(){
+  var took = session();
+  var blocks = STEPS.map(function(s, k){
+    return '<div class="blk" style="--sc:' + s.color + '"><div class="nm">' + (k+1) + ' · ' + esc(s.short) + '</div>' +
+      '<div><div class="took">' + fmtDn(S.el[k]) + '</div><div class="pl">planned ' + s.mins + (S.added[k] ? ' + ' + S.added[k] : '') + ' min</div></div></div>';
+  }).join('');
+  var a = addedMin();
+  app.innerHTML = '<div class="screen">' + stripHTML() +
+    '<div style="margin-top:4rem"><div class="hero disp">That’s a wrap</div>' +
+    '<div class="kicker caps"><span>All ' + N + ' steps done · took ' + Math.floor(took / 60000) + ' min · ' + plannedMin() + ' min planned' + (a ? ' (+' + a + ' min added)' : '') + '</span></div></div>' +
+    '<div class="recap">' + blocks + '</div>' +
+    '<div class="endhint caps">Time each step took · <kbd>←</kbd> back to Wrap up · <kbd>N</kbd> twice for a new session</div></div>';
+}
+
+function fitTitle(){
+  var head = $('head'), t = $('ttl');
+  if (!head || !t) return;
+  var size = 16;
+  t.style.fontSize = size + 'rem';
+  var guard = 0;
+  while ((head.scrollHeight > head.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1) && size > 5 && guard++ < 80){
+    size -= 0.5; t.style.fontSize = size + 'rem';
+  }
+}
+
+function buttons(){
+  var b = [], over = S.phase === 'step' && leftMs() <= 0;
+  if (S.phase === 'end') b = [['back','← Back',''], ['new', armed === 'new' ? 'Sure? Start over' : 'Start over', armed === 'new' ? 'arm' : 'pri']];
+  else if (S.phase === 'step'){
+    b.push(['back','← Back','']);
+    b.push(['toggle', S.running ? '❚❚ Pause' : '▶ Resume', S.running ? '' : 'pri']);
+    b.push(['plus','+1 min', over ? 'pri' : '']);
+    b.push(['next', S.i === N - 1 ? 'Finish →' : 'Next →', '']);
+    b.push(['ov', overview ? 'Step view' : 'Overview','']);
+    b.push(['new', armed === 'new' ? 'Sure? Start over' : 'Start over', armed === 'new' ? 'arm' : '']);
+  }
+  $('btns').innerHTML = b.map(function(x){ return '<button data-a="' + x[0] + '" class="' + x[2] + '">' + x[1] + '</button>'; }).join('');
+  var h = S.phase === 'end' ? '<kbd>←</kbd> back · <kbd>N</kbd> or <kbd>→</kbd> twice: start over · <kbd>F</kbd> full screen'
+        : '<kbd>Space</kbd> ' + (S.running ? 'pause' : 'resume') + ' · <kbd>←</kbd><kbd>→</kbd> back / next<br>' +
+          '<kbd>+</kbd> a minute · <kbd>O</kbd> overview · <kbd>F</kbd> full screen<br><kbd>N</kbd> twice: start over' +
+          '<span class="snd"> · sound off: press any key</span>';
+  $('hint').innerHTML = h;
+}
+
+function render(force){
+  var over = S.phase === 'step' && leftMs() <= 0;
+  var key = [S.phase, S.i, over, S.running, overview, S.added.join(','), canResume()].join('|');
+  if (force || key !== viewKey){
+    viewKey = key;
+    document.body.classList.toggle('over', over && !overview);
+    document.body.classList.toggle('paused', S.phase === 'step' && !S.running);
+    document.body.classList.toggle('phase-start', S.phase === 'start');
+    if (S.phase === 'start') renderStart();
+    else if (S.phase === 'end') renderEnd();
+    else if (overview) renderOverview();
+    else renderStep(over);
+    buttons();
+    muteNote();
+  }
+  update();
+}
+
+function update(){
+  var sw = 0, showEdge = false;
+  if (S.phase === 'step'){
+    var s = STEPS[S.i], left = leftMs(), d = S.durs[S.i], frac = Math.max(0, Math.min(1, left / d));
+    var warn = left > 0 && left <= 60000, over = left <= 0;
+    document.body.classList.toggle('warn', warn && !overview);
+    sw = overview ? 0 : frac;
+    sweep.style.setProperty('--c', s.color);
+    var t;
+    if ((t = $('sess'))) t.textContent = Math.floor(session() / 60000);
+    fitMeta(Math.floor(session() / 60000));
+    if ((t = $('sfill'))) t.style.width = ((1 - frac) * 100) + '%';
+    if ((t = $('dig'))) t.textContent = over ? '+' + fmtDn(-left) : fmtUp(left);
+    if ((t = $('lab'))){
+      var lab = !S.running ? '<span class="pausechip">Paused</span>' : over ? 'Time’s up' : warn ? 'Last minute' : 'Left · ' + stepAllow(S.i);
+      if (t.innerHTML !== lab){ t.innerHTML = lab; t.classList.toggle('pz', !S.running); fitTitle(); }   // the plate may change height
+    }
+    if (!overview && !over && frac < 0.995){
+      showEdge = true;
+      var x = (1 - frac) * innerWidth;
+      edge.style.left = x + 'px';
+    }
+    if (overview) updateOverview(s, left, frac, warn);
+  } else document.body.classList.remove('warn');
+  document.body.classList.toggle('edge', showEdge);
+  sweep.style.transform = 'scaleX(' + sw + ')';
+}
+
+function updateOverview(s, left, frac, warn){
+  var ws = ovWidths(), total = sum(ws), map = $('ovmap'), t;
+  if (!map) return;
+  ws.forEach(function(w, k){ var b = $('ob' + k); if (b) b.style.flexGrow = w; });
+  // labels: full text if it fits, a short form if not, hidden if even that doesn't fit (re-checked every 5 s of session time)
+  var fk = Math.round(total / 5000) + '|' + map.offsetWidth;
+  if (map.dataset.fit !== fk){
+    map.dataset.fit = fk;
+    ws.forEach(function(w, k){
+      var m = $('om' + k), nm = $('on' + k), rem = Math.max(0, S.durs[k] - S.el[k]);
+      var full = k < S.i ? '✓ ' + fmtDn(S.el[k]) : k > S.i && S.el[k] > 0 ? Math.ceil(rem/60000) + '<em>min left</em>' : Math.round(S.durs[k]/60000) + '<em>min</em>';
+      var short = k < S.i ? '✓' : k > S.i && S.el[k] > 0 ? Math.ceil(rem/60000) + '<em>min</em>' : Math.round(S.durs[k]/60000);
+      m.innerHTML = full; m.style.visibility = '';
+      if (m.scrollWidth > m.clientWidth + 1){ m.innerHTML = short; if (m.scrollWidth > m.clientWidth + 1) m.style.visibility = 'hidden'; }
+      nm.style.visibility = nm.scrollWidth > nm.clientWidth + 1 ? 'hidden' : '';
+    });
+  }
+  // map a session time (ms) to an x position across the blocks (gaps included)
+  var starts = [], acc = 0; ws.forEach(function(w){ starts.push(acc); acc += w; });
+  function tx(ms){
+    for (var k = 0; k < N; k++){
+      if (ms <= starts[k] + ws[k] || k === N - 1){
+        var b = $('ob' + k); var f = Math.max(0, Math.min(1, (ms - starts[k]) / ws[k]));
+        return b.offsetLeft + f * b.offsetWidth;
+      }
+    }
+    return 0;
+  }
+  var nowT = starts[S.i] + live(S.i), x = tx(nowT);
+  var oel = $('oel'); if (oel) oel.style.width = (live(S.i) / ws[S.i] * 100) + '%';
+  $('now').style.left = x + 'px'; $('nowb').style.left = x + 'px';
+  var inMin = Math.floor(session() / 60000);
+  if ((t = $('sess'))) t.textContent = inMin;
+  var togo = Math.max(0, left); for (var k = S.i + 1; k < N; k++) togo += Math.max(0, S.durs[k] - S.el[k]);   // time already used later isn't counted twice
+  var togoMin = Math.ceil(togo / 60000), endMin = inMin + togoMin;
+  if ((t = $('togo'))) t.textContent = togoMin ? '~' + togoMin + ' min to go' : 'last step';
+  // axis: a tick every 10 minutes of real session time, and the projected end
+  var mins = total / 60000;
+  var te = $('tkend'); te.style.left = map.offsetWidth + 'px'; te.textContent = '~' + endMin + ' min at this pace';
+  var limit = map.offsetWidth - te.offsetWidth - 40;
+  // after stepping back, later steps already hold time, so bar minutes ≠ session minutes: then show only "0" and the end
+  var laterUsed = S.el.some(function(x, k){ return k > S.i && x > 0; });
+  for (var i = 0; i < 16; i++){
+    var tk = $('tk' + i), m10 = i * 10;
+    if (!tk) continue;
+    var tkx = m10 < mins ? tx(m10 * 60000) : 1e9;
+    if (tkx < limit && (!laterUsed || m10 === 0)){ tk.style.display = ''; tk.style.left = tkx + 'px'; tk.textContent = m10 === 0 ? '0 min' : m10; tk.className = m10 === 0 ? 'first' : ''; }
+    else tk.style.display = 'none';
+  }
+  $('callsm').textContent = (S.i+1) + ' · ' + s.name + (S.running ? '' : ' · paused');
+  $('callbig').textContent = left > 0 ? fmtUp(left) + ' left' : 'Time’s up +' + fmtDn(-left);
+  $('callbig').style.color = left > 0 ? (warn ? 'var(--amber)' : '') : 'var(--red)';
+  var call = $('call'), w = call.offsetWidth, W = map.offsetWidth;
+  call.style.left = Math.max(0, Math.min(W - w, x - w / 2)) + 'px';
+}
+
+/* ==== loop: wall-clock based, safe in background tabs */
+function tick(){
+  if (staleCheck()) return;
+  if (S.phase === 'step'){
+    var i = S.i, left = leftMs();
+    if (!S.warned[i] && left <= 60000){
+      S.warned[i] = true;
+      if (left > 0 && S.running && !wasPlanned('soft', i)) chime('soft', 0);
+      save();
+    }
+    if (!S.ended[i] && left <= 0){
+      S.ended[i] = true;
+      if (S.running && !wasPlanned('end', i)) chime('end', 0);
+      save();
+    }
+  }
+  render(false);
+}
+function frame(){ tick(); requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+setInterval(function(){ if (document.hidden) tick(); }, 1000);
+setInterval(function(){ if (S.phase !== 'start') save(); }, 5000);
+
+/* ==== input */
+var ACT = {fresh:startFresh, resume:resume, toggle:toggle, next:next, back:back, plus:addMin, ov:toggleOverview, 'new':askNew};
+function act(fn){ touched = false; fn(); if (!touched) disarm(); }   // any other action cancels a pending "press again"
+document.addEventListener('click', function(e){
+  var a = e.target.closest('button[data-a]'); if (!a) return;
+  audio();
+  act(ACT[a.dataset.a]);
+  a.blur();
+});
+document.addEventListener('keydown', function(e){
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  audio();                                                        // any key turns sound on
+  var k = e.key;
+  if (k === 'Tab'){
+    if (S.phase !== 'start' && !document.body.classList.contains('ui')){
+      e.preventDefault(); poke();
+      var f = document.querySelector('#btns button'); if (f) f.focus();
+    } else poke();
+    return;
+  }
+  if (k === 'Enter' && document.activeElement && document.activeElement.tagName === 'BUTTON') return;   // let a focused button act
+  if (k === ' ' || k === 'Spacebar'){ e.preventDefault(); act(toggle); }
+  else if (k === 'ArrowRight' || k === 'PageDown'){ e.preventDefault(); act(next); }
+  else if (k === 'ArrowLeft' || k === 'PageUp'){ e.preventDefault(); act(back); }
+  else if (k === 'o' || k === 'O'){ act(toggleOverview); }
+  else if (k === '+' || k === '='){ act(addMin); }
+  else if (k === 'f' || k === 'F'){ fullscreen(); }
+  else if (k === 'r' || k === 'R'){ act(resume); }
+  else if (k === 'n' || k === 'N'){ act(askNew); }
+});
+var idleT = null;
+function hideUI(){
+  document.body.classList.remove('ui'); document.body.classList.add('idle');
+  var a = document.activeElement; if (a && $('ctl').contains(a)) a.blur();   // no invisible focused buttons
+}
+function poke(){
+  document.body.classList.add('ui'); document.body.classList.remove('idle');
+  clearTimeout(idleT);
+  idleT = setTimeout(hideUI, 3000);                                // hides even while the pointer rests on the toolbar
+}
+document.addEventListener('mousemove', poke);
+document.addEventListener('pointerdown', function(){ audio(); poke(); });
+
+window.addEventListener('resize', function(){ render(true); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(function(){ render(true); });
+
+if (S.phase === 'step' && S.running) wake();
+render(true);
+})();
+</script>
+</body>
+</html>
