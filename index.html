@@ -57,7 +57,7 @@ body.edge #edge{display:block}
 .mode{border:.35rem solid var(--cream);border-radius:99rem;padding:.5rem 1.8rem .4rem;font-size:2.4rem;background:var(--ink)}
 .rule{font-size:2.4rem;color:var(--cream);background:var(--ink);border-radius:99rem;padding:.85rem 1.8rem .75rem}
 /* small ink pills: the sweep edge passes behind them, never through their letters */
-.meta .r{flex:none;font-size:2.2rem;white-space:nowrap;background:var(--ink);border-radius:99rem;padding:.9rem 1.8rem .8rem;margin-right:-1.8rem}
+.meta .r{flex:none;font-size:2.2rem;white-space:nowrap;background:var(--ink);border-radius:99rem;padding:.9rem 1.8rem .8rem;margin-right:0}
 .meta .r b{font-weight:900}
 
 .head{flex:1 1 auto;min-height:0;margin-top:1.6rem;overflow:hidden}
@@ -203,7 +203,7 @@ body.phase-start #ctl{display:none}
 <div id="app"></div>
 <div id="edge"><i class="bar"></i></div>
 <div id="toast"></div>
-<div id="snd">Sound is off – press any key to turn it on</div>
+<div id="snd">Sound is off – click anywhere to turn it on</div>
 <div id="ctl"><div class="row" id="btns"></div><div class="hint" id="hint"></div></div>
 <script>
 (function(){
@@ -273,7 +273,7 @@ function plannedText(){ var a = addedMin(); return plannedMin() + ' min planned'
 function metaVariants(m){
   var a = addedMin(), p = plannedMin(), b = '<b>' + m + '</b> min in';
   if (!a) return [b + ' · ' + p + ' min planned', b + ' · ' + p + ' planned', b];
-  return [b + ' · ' + p + ' min planned (+' + a + ' min added)', b + ' · ' + p + ' min planned +' + a, b + ' · ' + p + ' planned +' + a, b + ' · +' + a + ' added', b];
+  return [b + ' · ' + p + ' min planned (+' + a + ' min added)', b + ' · ' + p + ' min planned +' + a + ' min', b + ' · ' + p + ' planned +' + a + ' min', b + ' · +' + a + ' min added', b];
 }
 var metaM = -1;
 function fitMeta(m){
@@ -590,7 +590,7 @@ function buttons(){
   var h = S.phase === 'end' ? '<kbd>←</kbd> back · <kbd>N</kbd> or <kbd>→</kbd> twice: start over · <kbd>F</kbd> full screen'
         : '<kbd>Space</kbd> ' + (S.running ? 'pause' : 'resume') + ' · <kbd>←</kbd><kbd>→</kbd> back / next<br>' +
           '<kbd>+</kbd> a minute · <kbd>O</kbd> overview · <kbd>F</kbd> full screen<br><kbd>N</kbd> twice: start over' +
-          '<span class="snd"> · sound off: press any key</span>';
+          '<span class="snd"> · sound off: click anywhere</span>';
   $('hint').innerHTML = h;
 }
 
